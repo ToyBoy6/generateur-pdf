@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Générateur PDF</title>
+  <style>
+    :root {
+      --ink: #20201e;
+      --muted: #77756f;
+      --line: #ddd9d0;
+      --paper: #f6f3eb;
+      --accent: #df5a42;
+      --surface: rgba(255,255,255,.72);
+      --field: #fff;
+      --workspace: #f3f0e8;
+      --shadow: rgba(52,47,39,.16);
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --ink: #f1eee8;
+      --muted: #aaa69d;
+      --line: #45443f;
+      --surface: rgba(35,35,33,.94);
+      --field: #292927;
+      --workspace: #20201e;
+      --shadow: rgba(0,0,0,.4);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--workspace);
+    }
+    html:not([data-theme="dark"]) body {
+      background:
+        radial-gradient(circle at 15% 10%, rgba(223,90,66,.08), transparent 24rem),
+        #f3f0e8;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(280px, 420px) 1fr;
+    }
+    .editor {
+      border-right: 1px solid var(--line);
+      background: var(--surface);
+      padding: 28px;
+      overflow-y: auto;
+    }
+    .brand { justify-content: space-between; }
+    .brand-name { display: flex; align-items: center; gap: 10px; }
+    .theme-toggle {
+      width: 38px;
+      height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: var(--field);
+      color: var(--ink);
+      font-size: 17px;
+    }
+    .theme-toggle:hover { border-color: var(--accent); }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 32px;
+      font-family: Georgia, serif;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: white;
+      background: var(--accent);
+      font-family: Arial, sans-serif;
+      font-size: 14px;
+    }
+    .field { margin-bottom: 18px; }
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    input, textarea, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--field);
+      color: var(--ink);
+      font: inherit;
+      outline: none;
+    }
+    input, select { height: 44px; padding: 0 12px; }
+    textarea { min-height: 240px; resize: vertical; padding: 12px; line-height: 1.55; }
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(223,90,66,.10);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 44px;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    button {
+      height: 44px;
+      border: 0;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 800;
+    }
+    .download { color: #fff; background: #20201e; }
+    .download:hover { background: #000; }
+    .print { color: var(--ink); background: var(--field); border: 1px solid var(--line); }
+    .workspace {
+      min-width: 0;
+      display: grid;
+      place-items: start center;
+      padding: 34px;
+      overflow: auto;
+    }
+    .paper {
+      width: 210mm;
+      min-height: 297mm;
+      padding: 22mm;
+      background: white;
+      color: #20201e;
+      box-shadow: 0 18px 50px var(--shadow);
+      transform-origin: top center;
+    }
+    .paper h1 {
+      margin: 0 0 18mm;
+      font-family: Georgia, serif;
+      font-size: 28pt;
+      line-height: 1.05;
+    }
+    .paper .body {
+      white-space: pre-wrap;
+      font-family: Georgia, serif;
+      font-size: 12pt;
+      line-height: 1.55;
+    }
+    .paper.compact { padding: 16mm; }
+    .paper.wide { padding: 18mm 14mm; }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .editor { border-right: 0; border-bottom: 1px solid var(--line); }
+      .workspace { padding: 20px 12px 40px; }
+      .paper { width: 100%; min-height: 140vw; padding: 12%; }
+    }
+    @media print {
+      body { background: white; }
+      .app { display: block; }
+      .editor { display: none; }
+      .workspace { display: block; padding: 0; overflow: visible; }
+      .paper {
+        width: 210mm;
+        min-height: 297mm;
+        box-shadow: none;
+        padding: 22mm;
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <aside class="editor">
+      <div class="brand">
+        <span class="brand-name"><span class="brand-mark">P</span> Générateur PDF</span>
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Activer le mode sombre" title="Activer le mode sombre">☾</button>
+      </div>
+
+      <div class="field">
+        <label for="title">Titre</label>
+        <input id="title" value="Mon document">
+      </div>
+
+      <div class="field">
+        <label for="content">Contenu</label>
+        <textarea id="content">Commencez à écrire votre document ici.
+
+Vous pouvez ajouter plusieurs paragraphes, des notes ou toute autre information à partager.
+
+Ce texte sera automatiquement intégré à votre PDF.</textarea>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="format">Format</label>
+          <select id="format">
+            <option value="a4">A4</option>
+            <option value="letter">Letter</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="spacing">Marges</label>
+          <select id="spacing">
+            <option value="normal">Normales</option>
+            <option value="compact">Compactes</option>
+            <option value="wide">Larges</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="download" id="download" type="button">Télécharger le PDF</button>
+        <button class="print" id="print" type="button" title="Imprimer">↗</button>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <article class="paper" id="paper">
+        <h1 id="previewTitle">Mon document</h1>
+        <div class="body" id="previewBody"></div>
+      </article>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script>
+    const titleInput = document.querySelector("#title");
+    const contentInput = document.querySelector("#content");
+    const previewTitle = document.querySelector("#previewTitle");
+    const previewBody = document.querySelector("#previewBody");
+    const paper = document.querySelector("#paper");
+    const formatSelect = document.querySelector("#format");
+    const spacingSelect = document.querySelector("#spacing");
+    const themeToggle = document.querySelector("#themeToggle");
+
+    function setTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      const isDark = theme === "dark";
+      themeToggle.textContent = isDark ? "☀" : "☾";
+      themeToggle.setAttribute("aria-label", isDark ? "Activer le mode clair" : "Activer le mode sombre");
+      themeToggle.title = isDark ? "Activer le mode clair" : "Activer le mode sombre";
+    }
+
+    setTheme(localStorage.getItem("pdf-generator-theme") === "dark" ? "dark" : "light");
+    themeToggle.addEventListener("click", () => {
+      const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      localStorage.setItem("pdf-generator-theme", theme);
+      setTheme(theme);
+    });
+
+    function updatePreview() {
+      previewTitle.textContent = titleInput.value || "Sans titre";
+      previewBody.textContent = contentInput.value;
+      paper.classList.toggle("compact", spacingSelect.value === "compact");
+      paper.classList.toggle("wide", spacingSelect.value === "wide");
+    }
+
+    [titleInput, contentInput].forEach(el => el.addEventListener("input", updatePreview));
+    spacingSelect.addEventListener("change", updatePreview);
+    updatePreview();
+
+    document.querySelector("#print").addEventListener("click", () => window.print());
+
+    document.querySelector("#download").addEventListener("click", () => {
+      if (!window.jspdf) {
+        window.print();
+        return;
+      }
+
+      const format = formatSelect.value === "letter" ? "letter" : "a4";
+      const margins = {
+        compact: [16, 16, 16, 16],
+        normal: [22, 22, 22, 22],
+        wide: [28, 28, 28, 28]
+      }[spacingSelect.value];
+      const [top, right, bottom, left] = margins;
+      const doc = new window.jspdf.jsPDF({ unit: "mm", format, orientation: "portrait" });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const maxWidth = pageWidth - left - right;
+      let y = top;
+
+      doc.setProperties({ title: titleInput.value || "Document" });
+      doc.setTextColor(32, 32, 30);
+      doc.setFont("times", "bold");
+      doc.setFontSize(22);
+      const titleLines = doc.splitTextToSize(titleInput.value || "Sans titre", maxWidth);
+      doc.text(titleLines, left, y);
+      y += titleLines.length * 9 + 12;
+
+      doc.setFont("times", "normal");
+      doc.setFontSize(11);
+      const paragraphs = contentInput.value.split(/\n\s*\n/);
+      paragraphs.forEach((paragraph, index) => {
+        const lines = doc.splitTextToSize(paragraph, maxWidth);
+        lines.forEach(line => {
+          if (y > pageHeight - bottom) {
+            doc.addPage();
+            y = top;
+          }
+          doc.text(line, left, y);
+          y += 6;
+        });
+        if (index < paragraphs.length - 1) y += 5;
+      });
+
+      const filename = (titleInput.value || "document")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9-_ ]/g, "")
+        .trim().replace(/\s+/g, "-") || "document";
+      doc.save(filename + ".pdf");
+    });
+  </script>
+</body>
+</html>
